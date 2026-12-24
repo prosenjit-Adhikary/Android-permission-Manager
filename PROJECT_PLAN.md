@@ -1,8 +1,8 @@
 # Android Permission Manager — Project Plan
 
-**Project type:** Personal-use Android privacy and permission auditing tool  
-**Status:** Planning only; no application implementation is included in this commit.  
-**Primary goal:** Identify which installed apps request, receive, and actually use sensitive Android permissions, with special attention to location tracking and background access.
+**Project type:** Personal-use Android privacy, permission auditing and defensive forensics tool  
+**Status:** Planning; implementation must follow the audit-first roadmap.  
+**Primary goal:** Identify which installed apps request, receive, and actually use sensitive Android permissions, investigate suspicious activity with preserved evidence, and assess device, OS and cellular-network security risks.
 
 ## 1. Product goals
 
@@ -12,9 +12,12 @@ The application should help its owner determine:
 - What evidence is available that an app accessed a protected resource, and when.
 - Whether an app accessed location while in the background.
 - Which apps communicate with known tracking or analytics domains.
+- Which device vulnerabilities may apply to the installed Android version and security patch level.
+- Whether available cellular-network observations show suspicious anomalies.
+- How to preserve, analyze and report user-authorized forensic evidence.
 - Which protective action can be taken without permanently changing configured permissions.
 
-The app is for personal use. It should be offline-first, process data locally, avoid paid APIs/services, and request only the access needed for an enabled feature.
+The app is for personal use. It should be offline-first, process data locally, avoid paid APIs/services, require no root for its standard feature set, and request only the access needed for an enabled feature.
 
 ## 2. Core modules
 
@@ -89,6 +92,71 @@ Provide explicit, user-controlled actions:
 - Export a user-controlled report.
 - Provide data-retention controls and a clear local-data deletion option.
 
+### M09 — Android Vulnerability Intelligence
+- Detect Android release, build fingerprint and security patch level using supported platform APIs.
+- Maintain a locally stored vulnerability catalogue sourced from official Android Security Bulletins and other reviewed vendor advisories.
+- Match known CVEs and affected-version/patch ranges against the device information actually available.
+- Classify findings as Affected, Potentially affected, Patched, Not applicable or Unknown; explain the matching evidence.
+- Track vendor/OEM patch information and known gaps where reliable data exists.
+- Provide offline catalogue updates through a free, user-initiated or scheduled download mechanism; verify update integrity and source.
+- Include CVE identifier, severity, affected component, patch reference, source date and remediation guidance.
+- Never infer exploitability solely from an Android version string; vendor backports and build-specific fixes can change applicability.
+- Do not exploit vulnerabilities or run intrusive exploit tests. This module is defensive inventory and intelligence only.
+
+### M10 — Cellular Surveillance and Network Anomaly Detection
+- Collect only cellular/network metadata exposed through public Android APIs and explicitly authorized acquisition methods.
+- Where available, record serving-cell identity and technology, MCC/MNC, TAC/LAC, signal measurements, registration changes and observation timestamps.
+- Identify unusual cell identity changes, unexpected technology downgrades (including 2G fallback where observable), and inconsistent network observations.
+- Maintain a local, user-visible history and correlate observations with device/network context.
+- Use explainable heuristic indicators and confidence levels; distinguish ordinary mobility, coverage changes and roaming from suspicious anomalies.
+- Clearly label unsupported or unavailable radio information.
+- Do not claim definitive IMSI-catcher/fake-base-station detection from ordinary Android telemetry.
+- Advanced radio analysis may require compatible chipset/vendor support, privileged access or specialized external equipment; root is not a requirement for the standard app.
+- Do not collect or expose other subscribers' identifiers or intercept communications.
+
+### M11 — Digital Forensics and Incident Response (DFIR)
+A dedicated, consent-based forensic workflow for collecting/importing, preserving, analyzing and reporting artifacts from the owner's device.
+
+**A. Consent-based acquisition**
+- Require explicit user consent and show the exact artifact categories and acquisition method before collection.
+- Support local collection of artifacts available to an ordinary Android app, including app/package metadata, permission and special-access snapshots, available AppOps/usage evidence, security events and app-provided diagnostic exports.
+- Support user-authorized import of external acquisition outputs such as Android bugreports, ADB/Shizuku-assisted collections and AndroidQF-style forensic packages, subject to format validation.
+- Support manual import of APKs and other user-selected evidence files for offline inspection.
+- Record acquisition method, device/build context, collector version, collection start/end time, and unavailable artifact categories.
+- Never imply that a standard app can read other apps' private data, all system logs, deleted data or complete historical activity.
+
+**B. Evidence preservation and chain of custody**
+- Preserve imported originals as read-only evidence; analyze working copies.
+- Calculate SHA-256 hashes at acquisition/import and verify hashes before and after analysis/export.
+- Record evidence ID, source, filename/type, byte size, acquisition timestamp, hash, custody events and any integrity-verification result.
+- Use append-only, tamper-evident audit records where practical; document that local storage alone cannot guarantee forensic-grade tamper resistance against a compromised/rooted device.
+- Keep device clock/time-zone context and distinguish event time from collection time.
+- Never silently modify, delete, or overwrite source evidence.
+
+**C. Forensic analysis**
+- Build a unified timeline from available app installation/update metadata, permission/special-access changes, AppOps and usage records, security events, network metadata and imported logs.
+- Parse supported Android bugreport and acquisition artifacts with version-aware parsers.
+- Inspect suspicious APKs: manifest permissions/components, package metadata, signing certificate and signature status, SDK levels, exported components and selected suspicious API/behavior indicators.
+- Match known IOCs from reviewed, versioned local threat-intelligence feeds.
+- Apply transparent heuristics for suspicious combinations of permissions, services, accessibility use, persistence indicators and network destinations.
+- Correlate findings across Permission Monitor, Network Intelligence, Cellular Anomaly Detection and Vulnerability Intelligence.
+- Show the evidence and reasoning behind each finding, including false-positive caveats.
+
+**D. Findings, confidence and response**
+- Assign severity and confidence independently.
+- Use statuses such as Confirmed indicator, Suspicious, Informational, No indicator observed, Unknown and Unavailable.
+- A missing IOC or clean scan must never be presented as proof that the device is uncompromised.
+- Provide safe next-step guidance, evidence-preservation advice and user-controlled export.
+- Do not automatically delete apps, alter evidence, contact third parties or perform destructive remediation.
+
+**E. Forensic reporting**
+- Generate offline PDF and machine-readable JSON reports.
+- Include device/build context, scope, consent, acquisition methods, timestamps, evidence inventory, SHA-256 hashes, findings, IOC/rule-set versions, confidence, limitations and analysis history.
+- Clearly separate raw observations, derived indicators and analyst interpretation.
+- Allow the user to export selected evidence and report locally.
+
+**DFIR safety and platform boundary:** No covert collection, no bypass of Android sandbox/security boundaries, no unauthorized access to another person's device, and no claims of complete forensic visibility or guaranteed spyware detection. MVT and AndroidQF are methodology/reference projects, not a promise that their full capabilities can be embedded in an ordinary Android app.
+
 ## 3. Proposed technical stack
 
 | Area | Proposed technology |
@@ -101,12 +169,16 @@ Provide explicit, user-controlled actions:
 | Operation inspection | AppOpsManager and supported shell-level inspection |
 | Background scheduling | WorkManager |
 | Network observation/filtering | Android VPNService |
-| Optional elevated access | ADB / Wireless Debugging / Shizuku |
-| Testing | Unit tests, instrumented tests, emulator and physical-device matrix |
+| Optional elevated acquisition | ADB / Wireless Debugging / Shizuku |
+| Forensic file hashing | Android/JVM SHA-256 APIs |
+| Forensic artifact parsing | Modular, version-aware Kotlin parsers |
+| Vulnerability intelligence | Local versioned CVE/advisory catalogue |
+| Cellular observations | Supported Android telephony APIs; capability-gated |
+| Testing | Unit tests, parser fixtures, instrumented tests, emulator and physical-device matrix |
 
-Use a modular architecture with clear boundaries between platform capability discovery, data collection, policy evaluation, UI, persistence and enforcement.
+Use a modular architecture with clear boundaries between platform capability discovery, data collection, evidence preservation, parsing, policy evaluation, UI, persistence and enforcement. External reference projects must undergo maintenance, license, dependency, security and Android-compatibility review before any code or dependency is reused. Prefer independently implemented, documented parsers and rules where practical.
 
-## 4. Permission and observation model
+## 4. Permission, observation and evidence model
 
 Every permission/access finding must represent these as separate facts:
 1. **Declared** — requested in the app manifest.
@@ -116,7 +188,14 @@ Every permission/access finding must represent these as separate facts:
 5. **Background evidence** — evidence of use while the app was not foregrounded.
 6. **Enforcement capability** — whether this device/build can safely apply a temporary action.
 
-Never merge these into one ambiguous “permission active” status. Use states such as Granted, Denied, Observed, Not observed, Unavailable and Unknown. “Not observed” must not be presented as proof that access never happened.
+Every forensic artifact must additionally carry provenance:
+- **Source** — API, system export, user-selected file or authorized acquisition tool.
+- **Acquired at** — collection timestamp, including timezone/device-clock context where known.
+- **Integrity** — SHA-256 hash and verification status for files.
+- **Coverage** — artifact categories available, unavailable or not collected.
+- **Interpretation** — raw observation versus derived heuristic/IOC finding.
+
+Never merge these into one ambiguous “permission active” or “device clean” status. Use states such as Granted, Denied, Observed, Not observed, Unavailable and Unknown. “Not observed” must not be presented as proof that access never happened.
 
 ## 5. Security and privacy requirements
 
@@ -128,9 +207,13 @@ Never merge these into one ambiguous “permission active” status. Use states 
 - Explain every requested permission and why the auditor needs it.
 - No hidden monitoring, stealth mode or collection from another person's device.
 - No bypass of Android security boundaries.
-- Require confirmation before disruptive enforcement actions.
+- Require confirmation before disruptive enforcement actions and before forensic acquisition.
+- Preserve source evidence and verify hashes for forensic files.
 - Log and verify restoration after every temporary system override.
 - Gracefully degrade on unsupported Android versions and OEM builds.
+- Treat threat feeds, imported files and parsed content as untrusted input; validate size, format and parser boundaries.
+- Do not execute imported APKs or evidence during static analysis.
+- Keep forensic data local and give the user explicit export and retention controls.
 
 ## 6. Development roadmap
 
@@ -139,6 +222,7 @@ Never merge these into one ambiguous “permission active” status. Use states 
 - Establish supported Android versions and test devices.
 - Build a permission/API capability matrix before implementation.
 - Record architectural decisions and known platform limitations.
+- Review candidate forensic/reference projects for license, maintenance, security and reuse constraints.
 
 ### Phase 1 — App inventory and permission discovery
 - Installed-app inventory.
@@ -178,8 +262,33 @@ Never merge these into one ambiguous “permission active” status. Use states 
 - Force-stop where supported.
 - Rollback, expiry and restoration verification tests.
 
-### Phase 8 — Hardening and release
-- Security review and privacy review.
+### Phase 8 — Android Vulnerability Intelligence
+- Official advisory/CVE data model and local catalogue.
+- Device build/patch matching and vendor-backport caveats.
+- Offline matching tests and update integrity checks.
+
+### Phase 9 — Cellular Surveillance and Anomaly Detection
+- Telephony API capability audit on target devices.
+- Cell/network observation history where permitted.
+- Heuristic indicators, false-positive tests and unavailable-state handling.
+- No unsupported claim of definitive IMSI-catcher detection.
+
+### Phase 10 — DFIR foundation and evidence preservation
+- Consent and acquisition-scope UX.
+- Evidence inventory, immutable original handling and SHA-256 hashing.
+- Chain-of-custody/audit event model.
+- Import validation and parser fixture corpus.
+
+### Phase 11 — DFIR analysis and reporting
+- Bugreport and supported acquisition artifact parsers.
+- APK static inspection and signing metadata.
+- IOC matching and explainable heuristic analysis.
+- Unified event timeline and confidence-rated findings.
+- Offline PDF/JSON report export and integrity verification.
+
+### Phase 12 — Hardening and release
+- Security review, privacy review and forensic integrity review.
+- Malformed/oversized input and parser-fuzz testing.
 - Battery, memory and performance testing.
 - Android/OEM compatibility matrix.
 - CI checks, signed APK and user documentation.
@@ -194,9 +303,31 @@ The project is not complete merely because it lists permissions. Completion requ
 - Explainable risk findings with timestamps and provenance.
 - Temporary enforcement only when the device supports it safely.
 - Verified rollback and proof that persistent permission grants remain unchanged.
-- Automated tests and physical-device validation across supported Android versions.
+- Vulnerability matches traceable to advisory/CVE sources, patch-level evidence and applicability caveats.
+- Cellular anomaly findings based only on supported observations, with confidence and false-positive caveats.
+- Consent-based forensic acquisition/import with documented scope and source.
+- SHA-256 evidence hashes, integrity verification and custody/audit history.
+- Original evidence preserved separately from analysis outputs.
+- APK inspection, IOC matching and timeline results traceable to supporting evidence.
+- Reports that include limitations, unavailable artifacts and confidence; no claim of guaranteed spyware detection.
+- Automated tests, malformed-input tests and physical-device validation across supported Android versions.
 - No paid API/service dependency and no required root access.
 
 ## 8. Initial engineering rule
 
-**Audit first, enforce second.** Phase 0 must inspect the actual repository and Android platform capabilities before implementation choices are finalized. Do not introduce a broad permission or enforcement mechanism until its Android-version behavior, security implications and rollback path are tested.
+**Audit first, enforce second; preserve first, analyze second.** Phase 0 must inspect the actual repository and Android platform capabilities before implementation choices are finalized. Do not introduce a broad permission, enforcement, acquisition or parsing mechanism until its Android-version behavior, security implications, data provenance and rollback/integrity path are tested.
+
+## 9. Research and technical references
+
+These projects and resources are research/design references, not automatic runtime dependencies:
+- **Android Security Bulletins:** official Android vulnerability and patch information; primary reference for M09.
+- **SnoopSnitch:** cellular security research and radio-anomaly methodology; advanced features have device/chipset and privilege constraints.
+- **AIMSICD:** experimental cellular-security research; treat as a historical/research reference, not a production dependency without a fresh maintenance and security audit.
+- **GrapheneOS:** OS-level privacy/security design ideas such as scoped access and network/sensor controls; these are not generally reproducible by an ordinary third-party app.
+- **MobSF:** APK static/dynamic analysis methodology; review licensing and isolate any analysis environment before considering reuse.
+- **Amnesty MVT:** forensic artifact and IOC-analysis methodology; it is an investigator-oriented toolkit, not proof that a consumer app can access all required artifacts.
+- **AndroidQF:** reference for user-authorized Android forensic acquisition workflows; imported outputs must be validated and their provenance retained.
+- **iVerify and Lookout:** mobile threat-defense and telemetry concepts; do not claim equivalent OS-level visibility from a normal app.
+- **EFF Surveillance Self-Defense:** privacy education and threat-modeling guidance.
+
+Before reusing any code, dataset or library, audit its current license, maintenance status, transitive dependencies, security posture and Android compatibility. Prefer methodology and independently implemented features over copying unreviewed code.
